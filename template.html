@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>冰化了还不够凉 — 固液相变降温、化冰稀释与冰量反推</title>
+<style>
+  :root {
+    --bg: #f1f5f9;
+    --surface: #ffffff;
+    --surface-2: #f7fafc;
+    --ink: #132230;
+    --muted: #546677;
+    --line: #d4dfe9;
+    --ice: #1b6ca8;
+    --ice-soft: #e6f2fb;
+    --warm: #c95224;
+    --warm-soft: #fdeee7;
+    --safe: #18725a;
+    --safe-soft: #e5f6f0;
+    --warn: #9b5d09;
+    --warn-soft: #fdf4e1;
+    --danger: #b52a2a;
+    --danger-soft: #fdecec;
+    --radius: 13px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 15px; line-height: 1.55;
+    overflow-x: hidden;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 20px 16px 48px; }
+
+  header.hero {
+    display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+    gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); margin-bottom: 14px;
+  }
+  .hero h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
+  .hero .sub { margin: 5px 0 0; color: var(--muted); font-size: 14px; max-width: 680px; }
+  .fict-pill {
+    font-size: 12px; color: var(--ice); background: var(--ice-soft);
+    border: 1px solid #c0dcf2; padding: 4px 10px; border-radius: 999px; font-weight: 600; white-space: nowrap;
+  }
+
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; align-items: center; }
+  .presets span { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .preset-btn {
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    border-radius: 999px; padding: 5px 11px; font-size: 12.5px; cursor: pointer;
+    max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .preset-btn:hover { background: var(--ice); color: #fff; border-color: var(--ice); }
+
+  .error-banner {
+    display: none; background: var(--danger-soft); border: 1.5px solid #e6b2b2;
+    color: var(--danger); border-radius: 10px; padding: 11px 14px; margin-bottom: 14px; font-size: 14px;
+  }
+  .error-banner.show { display: block; }
+  .error-banner ul { margin: 6px 0 0 18px; padding: 0; }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 16px 18px; min-width: 0; max-width: 100%;
+    box-shadow: 0 2px 10px rgba(19, 34, 48, 0.04);
+  }
+  .card h2 {
+    margin: 0 0 12px; font-size: 16px; font-weight: 700;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .card h2 .hint { font-size: 12px; font-weight: 400; color: var(--muted); }
+
+  /* Top Stage: Vessel SVG + Verdict & Energy Breakdown */
+  .stage-grid {
+    display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.35fr); gap: 16px;
+    margin-bottom: 16px; align-items: stretch;
+  }
+  .vessel-wrap {
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .svg-box {
+    background: linear-gradient(180deg, #f8fbfe 0%, #eef5fb 100%);
+    border: 1px solid var(--line); border-radius: 10px; padding: 8px; margin-bottom: 10px;
+  }
+  .svg-box svg { width: 100%; height: auto; display: block; }
+  .phase-foot {
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px;
+    font-size: 12.5px; color: var(--muted); background: var(--surface-2);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+  }
+  .phase-foot strong { color: var(--ink); font-family: var(--mono); }
+
+  .verdict-box {
+    padding: 11px 14px; border-radius: 9px; font-weight: 700; font-size: 15px;
+    margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .verdict-box.danger { background: var(--danger-soft); color: var(--danger); }
+  .verdict-box.warn { background: var(--warn-soft); color: var(--warn); }
+  .verdict-box.safe { background: var(--safe-soft); color: var(--safe); }
+  .phase-chip {
+    font-size: 12px; font-weight: 600; background: rgba(255,255,255,0.85); color: var(--ink);
+    padding: 2px 9px; border-radius: 999px;
+  }
+
+  .kpi-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px;
+  }
+  .kpi {
+    background: var(--surface-2); border: 1px solid var(--line); border-radius: 9px;
+    padding: 10px 12px; min-width: 0;
+  }
+  .kpi .kl { font-size: 11.5px; color: var(--muted); }
+  .kpi .kv { font-family: var(--mono); font-size: 20px; font-weight: 800; margin-top: 2px; word-break: break-word; }
+  .kpi .ks { font-size: 11.5px; color: var(--muted); margin-top: 2px; word-break: break-word; }
+
+  .energy-box {
+    background: var(--surface-2); border: 1px solid var(--line); border-radius: 9px;
+    padding: 10px 12px; margin-bottom: 10px;
+  }
+  .energy-title { font-size: 12px; font-weight: 700; color: var(--ink); margin-bottom: 6px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+  .e-bar { height: 14px; border-radius: 999px; overflow: hidden; display: flex; background: #e2eaf2; margin-bottom: 6px; }
+  .e-seg-sens { background: #5a9bd4; height: 100%; }
+  .e-seg-lat { background: #1b6ca8; height: 100%; }
+  .e-seg-warm { background: #89c4e1; height: 100%; }
+  .e-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11.5px; color: var(--muted); font-family: var(--mono); }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+
+  .steel-box {
+    background: #f5f7fa; border: 1px dashed #b9c8d6; border-radius: 9px;
+    padding: 10px 12px; font-size: 12.5px; color: var(--muted);
+  }
+  .steel-box strong { color: var(--ink); }
+
+  /* Parameter Panel */
+  .param-card { margin-bottom: 16px; }
+  .form-grid {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
+  }
+  .field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .field label { font-size: 12px; font-weight: 600; color: var(--ink); }
+  .field input, .field select {
+    width: 100%; min-width: 0; padding: 6px 8px; font-size: 13.5px;
+    border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--ink);
+    font-family: var(--mono);
+  }
+  .field select { font-family: var(--sans); }
+  .field .uh { font-size: 11px; color: var(--muted); }
+
+  /* Lower Grid */
+  .lower-grid {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px;
+    margin-bottom: 16px; align-items: start;
+  }
+  .undo-bar {
+    display: none; background: var(--ice-soft); border: 1px solid #b8d6ee;
+    border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; font-size: 13px;
+    align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .undo-bar.show { display: flex; flex-wrap: wrap; }
+  .sug-list { display: flex; flex-direction: column; gap: 9px; margin-bottom: 12px; }
+  .sug-item {
+    border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; background: var(--surface-2);
+  }
+  .sug-item h4 { margin: 0 0 4px; font-size: 13.5px; }
+  .sug-item p { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
+
+  .btn-bar {
+    display: flex; flex-wrap: wrap; gap: 7px; padding-top: 10px; border-top: 1px dashed var(--line);
+  }
+  .btn {
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    border-radius: 7px; padding: 6px 10px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  }
+  .btn:hover:not(:disabled) { background: var(--surface-2); }
+  .btn.primary { background: var(--ice); color: #fff; border-color: var(--ice); }
+  .btn.primary:hover:not(:disabled) { background: #145180; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .status-msg { font-size: 12px; color: var(--muted); margin-top: 7px; }
+
+  .table-wrap { width: 100%; overflow-x: auto; }
+  table.scan { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.scan th, table.scan td {
+    padding: 7px 7px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap;
+  }
+  table.scan th:first-child, table.scan td:first-child { text-align: left; }
+  table.scan th:last-child, table.scan td:last-child { text-align: left; }
+  table.scan th { background: var(--surface-2); color: var(--muted); font-size: 11.5px; }
+  table.scan tr.click-row { cursor: pointer; }
+  table.scan tr.click-row:hover { background: #eef5fb; }
+  table.scan tr.cur-row { background: var(--ice-soft); font-weight: 700; }
+  .tag-s { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .tag-s.ok { background: var(--safe-soft); color: var(--safe); }
+  .tag-s.hot { background: var(--danger-soft); color: var(--danger); }
+
+  .boundary-list { margin: 6px 0 0 18px; padding: 0; font-size: 13px; color: var(--muted); line-height: 1.65; }
+  .boundary-list li { margin-bottom: 4px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+
+  @media (max-width: 900px) {
+    .stage-grid, .lower-grid { grid-template-columns: minmax(0, 1fr); }
+    .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 520px) {
+    .wrap { padding: 14px 12px 36px; }
+    .hero h1 { font-size: 21px; }
+    .card { padding: 13px 12px; }
+    .kpi .kv { font-size: 16.5px; }
+    table.scan { font-size: 11.5px; }
+    table.scan th, table.scan td { padding: 6px 4px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div>
+      <h1>冰化了还不够凉</h1>
+      <p class="sub">往热饮、手冲咖啡或常温饮品里投冰块，用固液相变能量守恒（显热 + 熔化潜热）精确算出终温、化冰稀释度、达标所需冰量，并对照“不化冰”的不锈钢冰粒。</p>
+    </div>
+    <span class="fict-pill">默认参数为虚构工程示例 · 1 atm 绝热平衡口径</span>
+  </header>
+
+  <div class="presets" id="presetBar" aria-label="快捷虚构示例">
+    <span>试看杯子：</span>
+  </div>
+
+  <div class="error-banner" id="errorBanner" role="alert">
+    <strong>输入越界或格式有误，已暂停热平衡计算：</strong>
+    <ul id="errorList"></ul>
+  </div>
+
+  <!-- Stage 1: Vessel Phase View + Thermal Summary -->
+  <div class="stage-grid">
+    <section class="card vessel-wrap" aria-label="杯中相态与温度标尺">
+      <h2><span>杯中相态与稀释剖面</span><span class="hint" id="cupMeta">300g 液体 + 80g 冰</span></h2>
+      <div class="svg-box">
+        <svg id="vesselSvg" viewBox="0 0 360 280" role="img" aria-label="杯中液位分层与温度变化剖面图"></svg>
+      </div>
+      <div class="phase-foot">
+        <span>最终液量：<strong id="ftLiq">—</strong></span>
+        <span>化冰水：<strong id="ftMelt">—</strong></span>
+        <span>剩浮冰：<strong id="ftRem">—</strong></span>
+      </div>
+    </section>
+
+    <section class="card" aria-label="平衡终温与能量分解">
+      <div class="verdict-box" id="verdictBox">
+        <span id="verdictTitle">计算中…</span>
+        <span class="phase-chip" id="phaseChip">—</span>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kl">热平衡终温</div>
+          <div class="kv" id="kpiTemp">—</div>
+          <div class="ks" id="kpiTempSub"></div>
+        </div>
+        <div class="kpi">
+          <div class="kl">原液浓度保留率</div>
+          <div class="kv" id="kpiConc">—</div>
+          <div class="ks" id="kpiConcSub"></div>
+        </div>
+        <div class="kpi">
+          <div class="kl">达标目标温需冰量</div>
+          <div class="kv" id="kpiReqIce">—</div>
+          <div class="ks" id="kpiReqIceSub"></div>
+        </div>
+        <div class="kpi">
+          <div class="kl">熔化潜热吸冷占比</div>
+          <div class="kv" id="kpiLatent">—</div>
+          <div class="ks" id="kpiLatentSub"></div>
+        </div>
+      </div>
+
+      <div class="energy-box">
+        <div class="energy-title">
+          <span>冰块吸热三段拆解（能量守恒）</span>
+          <span id="energyTotal" style="font-family:var(--mono);color:var(--muted);">—</span>
+        </div>
+        <div class="e-bar">
+          <div class="e-seg-sens" id="segSens" style="width:0%"></div>
+          <div class="e-seg-lat" id="segLat" style="width:0%"></div>
+          <div class="e-seg-warm" id="segWarm" style="width:0%"></div>
+        </div>
+        <div class="e-legend">
+          <span><i class="dot" style="background:#5a9bd4"></i>冰升温 <b id="lgSens">—</b></span>
+          <span><i class="dot" style="background:#1b6ca8"></i>熔化潜热 <b id="lgLat">—</b></span>
+          <span><i class="dot" style="background:#89c4e1"></i>冰水升温 <b id="lgWarm">—</b></span>
+        </div>
+      </div>
+
+      <div class="steel-box" id="steelBox">
+        <strong>如果换成“不化冰”的不锈钢冰粒（c = 0.50 kJ/(kg·K)）：</strong>
+        <span id="steelText">—</span>
+      </div>
+    </section>
+  </div>
+
+  <!-- Stage 2: Parameters -->
+  <section class="card param-card" aria-label="热液、冰块与杯体参数">
+    <h2><span>饮品、冰块与杯体参数</span><span class="hint">修改任意数值立即重算并保存在本机</span></h2>
+    <div class="form-grid">
+      <div class="field">
+        <label for="inpLiqG">液体质量 (g)</label>
+        <input id="inpLiqG" type="number" min="20" max="10000" step="10">
+        <span class="uh">20–10,000 g</span>
+      </div>
+      <div class="field">
+        <label for="inpLiqT">液体初温 (°C)</label>
+        <input id="inpLiqT" type="number" min="0.1" max="100" step="1">
+        <span class="uh">0.1–100 °C</span>
+      </div>
+      <div class="field">
+        <label for="inpLiqCp">液体比热容 (kJ/kg·K)</label>
+        <input id="inpLiqCp" type="number" min="1.5" max="4.5" step="0.01">
+        <span class="uh">水/茶 4.184 · 奶 3.93 · 烈酒 3.50</span>
+      </div>
+      <div class="field">
+        <label for="inpTargetT">期望目标温度 (°C)</label>
+        <input id="inpTargetT" type="number" min="0" max="60" step="1">
+        <span class="uh">0–60 °C</span>
+      </div>
+      <div class="field">
+        <label for="inpIceG">投入冰块质量 (g)</label>
+        <input id="inpIceG" type="number" min="5" max="5000" step="5">
+        <span class="uh">5–5,000 g</span>
+      </div>
+      <div class="field">
+        <label for="inpIceT">冰块初温 (°C)</label>
+        <input id="inpIceT" type="number" min="-30" max="0" step="1">
+        <span class="uh">冷冻室常 -18 °C，冰柜 0 °C</span>
+      </div>
+      <div class="field">
+        <label for="inpCupG">杯体质量 (g)</label>
+        <input id="inpCupG" type="number" min="0" max="3000" step="10">
+        <span class="uh">0=忽略热杯壁，玻璃杯常 250g</span>
+      </div>
+      <div class="field">
+        <label for="inpCupCp">杯体比热容 (kJ/kg·K)</label>
+        <input id="inpCupCp" type="number" min="0" max="2" step="0.02">
+        <span class="uh">玻璃 0.84 · 陶瓷 0.85 · 钢 0.50</span>
+      </div>
+    </div>
+    <div style="margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:12.5px;color:var(--muted);">
+      <label for="inpLeak" style="font-weight:600;color:var(--ink);">过程环境漏入热量 (kJ)：</label>
+      <input id="inpLeak" type="number" min="0" max="500" step="1" style="width:90px;padding:4px 7px;border:1px solid var(--line);border-radius:6px;font-family:var(--mono);font-size:13px;">
+      <span>0 = 理想绝热；若室温下放很久可适当填正值观察多化多少冰</span>
+    </div>
+  </section>
+
+  <!-- Stage 3: Suggestions + Exports on Left, Ice Mass Scan on Right -->
+  <div class="lower-grid">
+    <section class="card" aria-label="调冰建议与导出">
+      <h2><span>怎么兼顾够凉又不太淡？</span><span class="hint">点击「采用」直改输入，可随时撤销</span></h2>
+      <div class="undo-bar" id="undoBar">
+        <span id="undoText">已采用改法</span>
+        <button class="btn" id="btnUndo" type="button">撤销上次采用</button>
+      </div>
+      <div class="sug-list" id="sugList"></div>
+
+      <div class="btn-bar">
+        <button class="btn" id="btnReset" type="button">恢复默认</button>
+        <button class="btn" id="btnImportJson" type="button">导入 JSON</button>
+        <input id="fileImport" type="file" accept=".json,application/json" class="sr-only">
+        <button class="btn" id="btnCsv" type="button">导出 CSV</button>
+        <button class="btn" id="btnMd" type="button">导出 Markdown</button>
+        <button class="btn" id="btnJson" type="button">导出 JSON</button>
+        <button class="btn primary" id="btnPng" type="button">下载结果卡 PNG</button>
+      </div>
+      <div class="status-msg" id="statusMsg"></div>
+    </section>
+
+    <section class="card" aria-label="冰块质量梯度扫描表">
+      <h2><span>不同加冰量对照表</span><span class="hint">点任意一行直接切换投入冰量</span></h2>
+      <div class="table-wrap">
+        <table class="scan">
+          <thead>
+            <tr>
+              <th>冰量</th>
+              <th>平衡终温</th>
+              <th>化冰 / 剩冰</th>
+              <th>原液浓度</th>
+              <th>达标</th>
+            </tr>
+          </thead>
+          <tbody id="scanBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <section class="card" aria-label="物理常数与边界声明">
+    <h2><span>热力学常数与边界声明</span></h2>
+    <ul class="boundary-list">
+      <li><strong>参考物理常数（1 atm）</strong>：液态水比热容 <code>4.184 kJ/(kg·K)</code>、冰比热容 <code>2.09 kJ/(kg·K)</code>、冰熔化潜热 <code>333.55 kJ/kg</code>、不锈钢冰粒参考比热容 <code>0.50 kJ/(kg·K)</code>。</li>
+      <li><strong>能量守恒口径</strong>：以 <code>0 °C</code> 液态水为焓零点，完整求解「全部融化（<code>T_f &gt; 0</code>）」「0°C 冰水共存（部分融化）」「极寒冰量冻结部分/全部液体」三种相态。</li>
+      <li><strong>不适用范围</strong>：默认数值与快捷示例均为虚构示例；本工具计算的是充分换热后的<strong>热力学平衡终态</strong>，不模拟融冰速度（取决于冰块形状与搅拌），不计高浓度糖/酒精引起的冰点下降（冰点按 0°C 近似），不作食品安全或饮用建议。</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+/*__CORE_JS__*/
+</script>
+<script>
+/*__UI_JS__*/
+</script>
+</body>
+</html>

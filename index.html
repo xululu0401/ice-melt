@@ -1,0 +1,1484 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>冰化了还不够凉 — 固液相变降温、化冰稀释与冰量反推</title>
+<style>
+  :root {
+    --bg: #f1f5f9;
+    --surface: #ffffff;
+    --surface-2: #f7fafc;
+    --ink: #132230;
+    --muted: #546677;
+    --line: #d4dfe9;
+    --ice: #1b6ca8;
+    --ice-soft: #e6f2fb;
+    --warm: #c95224;
+    --warm-soft: #fdeee7;
+    --safe: #18725a;
+    --safe-soft: #e5f6f0;
+    --warn: #9b5d09;
+    --warn-soft: #fdf4e1;
+    --danger: #b52a2a;
+    --danger-soft: #fdecec;
+    --radius: 13px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 15px; line-height: 1.55;
+    overflow-x: hidden;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 20px 16px 48px; }
+
+  header.hero {
+    display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+    gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); margin-bottom: 14px;
+  }
+  .hero h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
+  .hero .sub { margin: 5px 0 0; color: var(--muted); font-size: 14px; max-width: 680px; }
+  .fict-pill {
+    font-size: 12px; color: var(--ice); background: var(--ice-soft);
+    border: 1px solid #c0dcf2; padding: 4px 10px; border-radius: 999px; font-weight: 600; white-space: nowrap;
+  }
+
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; align-items: center; }
+  .presets span { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .preset-btn {
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    border-radius: 999px; padding: 5px 11px; font-size: 12.5px; cursor: pointer;
+    max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .preset-btn:hover { background: var(--ice); color: #fff; border-color: var(--ice); }
+
+  .error-banner {
+    display: none; background: var(--danger-soft); border: 1.5px solid #e6b2b2;
+    color: var(--danger); border-radius: 10px; padding: 11px 14px; margin-bottom: 14px; font-size: 14px;
+  }
+  .error-banner.show { display: block; }
+  .error-banner ul { margin: 6px 0 0 18px; padding: 0; }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 16px 18px; min-width: 0; max-width: 100%;
+    box-shadow: 0 2px 10px rgba(19, 34, 48, 0.04);
+  }
+  .card h2 {
+    margin: 0 0 12px; font-size: 16px; font-weight: 700;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .card h2 .hint { font-size: 12px; font-weight: 400; color: var(--muted); }
+
+  /* Top Stage: Vessel SVG + Verdict & Energy Breakdown */
+  .stage-grid {
+    display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.35fr); gap: 16px;
+    margin-bottom: 16px; align-items: stretch;
+  }
+  .vessel-wrap {
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .svg-box {
+    background: linear-gradient(180deg, #f8fbfe 0%, #eef5fb 100%);
+    border: 1px solid var(--line); border-radius: 10px; padding: 8px; margin-bottom: 10px;
+  }
+  .svg-box svg { width: 100%; height: auto; display: block; }
+  .phase-foot {
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px;
+    font-size: 12.5px; color: var(--muted); background: var(--surface-2);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+  }
+  .phase-foot strong { color: var(--ink); font-family: var(--mono); }
+
+  .verdict-box {
+    padding: 11px 14px; border-radius: 9px; font-weight: 700; font-size: 15px;
+    margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .verdict-box.danger { background: var(--danger-soft); color: var(--danger); }
+  .verdict-box.warn { background: var(--warn-soft); color: var(--warn); }
+  .verdict-box.safe { background: var(--safe-soft); color: var(--safe); }
+  .phase-chip {
+    font-size: 12px; font-weight: 600; background: rgba(255,255,255,0.85); color: var(--ink);
+    padding: 2px 9px; border-radius: 999px;
+  }
+
+  .kpi-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px;
+  }
+  .kpi {
+    background: var(--surface-2); border: 1px solid var(--line); border-radius: 9px;
+    padding: 10px 12px; min-width: 0;
+  }
+  .kpi .kl { font-size: 11.5px; color: var(--muted); }
+  .kpi .kv { font-family: var(--mono); font-size: 20px; font-weight: 800; margin-top: 2px; word-break: break-word; }
+  .kpi .ks { font-size: 11.5px; color: var(--muted); margin-top: 2px; word-break: break-word; }
+
+  .energy-box {
+    background: var(--surface-2); border: 1px solid var(--line); border-radius: 9px;
+    padding: 10px 12px; margin-bottom: 10px;
+  }
+  .energy-title { font-size: 12px; font-weight: 700; color: var(--ink); margin-bottom: 6px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+  .e-bar { height: 14px; border-radius: 999px; overflow: hidden; display: flex; background: #e2eaf2; margin-bottom: 6px; }
+  .e-seg-sens { background: #5a9bd4; height: 100%; }
+  .e-seg-lat { background: #1b6ca8; height: 100%; }
+  .e-seg-warm { background: #89c4e1; height: 100%; }
+  .e-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11.5px; color: var(--muted); font-family: var(--mono); }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+
+  .steel-box {
+    background: #f5f7fa; border: 1px dashed #b9c8d6; border-radius: 9px;
+    padding: 10px 12px; font-size: 12.5px; color: var(--muted);
+  }
+  .steel-box strong { color: var(--ink); }
+
+  /* Parameter Panel */
+  .param-card { margin-bottom: 16px; }
+  .form-grid {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
+  }
+  .field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .field label { font-size: 12px; font-weight: 600; color: var(--ink); }
+  .field input, .field select {
+    width: 100%; min-width: 0; padding: 6px 8px; font-size: 13.5px;
+    border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--ink);
+    font-family: var(--mono);
+  }
+  .field select { font-family: var(--sans); }
+  .field .uh { font-size: 11px; color: var(--muted); }
+
+  /* Lower Grid */
+  .lower-grid {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px;
+    margin-bottom: 16px; align-items: start;
+  }
+  .undo-bar {
+    display: none; background: var(--ice-soft); border: 1px solid #b8d6ee;
+    border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; font-size: 13px;
+    align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .undo-bar.show { display: flex; flex-wrap: wrap; }
+  .sug-list { display: flex; flex-direction: column; gap: 9px; margin-bottom: 12px; }
+  .sug-item {
+    border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; background: var(--surface-2);
+  }
+  .sug-item h4 { margin: 0 0 4px; font-size: 13.5px; }
+  .sug-item p { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
+
+  .btn-bar {
+    display: flex; flex-wrap: wrap; gap: 7px; padding-top: 10px; border-top: 1px dashed var(--line);
+  }
+  .btn {
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    border-radius: 7px; padding: 6px 10px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  }
+  .btn:hover:not(:disabled) { background: var(--surface-2); }
+  .btn.primary { background: var(--ice); color: #fff; border-color: var(--ice); }
+  .btn.primary:hover:not(:disabled) { background: #145180; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .status-msg { font-size: 12px; color: var(--muted); margin-top: 7px; }
+
+  .table-wrap { width: 100%; overflow-x: auto; }
+  table.scan { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.scan th, table.scan td {
+    padding: 7px 7px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap;
+  }
+  table.scan th:first-child, table.scan td:first-child { text-align: left; }
+  table.scan th:last-child, table.scan td:last-child { text-align: left; }
+  table.scan th { background: var(--surface-2); color: var(--muted); font-size: 11.5px; }
+  table.scan tr.click-row { cursor: pointer; }
+  table.scan tr.click-row:hover { background: #eef5fb; }
+  table.scan tr.cur-row { background: var(--ice-soft); font-weight: 700; }
+  .tag-s { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .tag-s.ok { background: var(--safe-soft); color: var(--safe); }
+  .tag-s.hot { background: var(--danger-soft); color: var(--danger); }
+
+  .boundary-list { margin: 6px 0 0 18px; padding: 0; font-size: 13px; color: var(--muted); line-height: 1.65; }
+  .boundary-list li { margin-bottom: 4px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+
+  @media (max-width: 900px) {
+    .stage-grid, .lower-grid { grid-template-columns: minmax(0, 1fr); }
+    .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 520px) {
+    .wrap { padding: 14px 12px 36px; }
+    .hero h1 { font-size: 21px; }
+    .card { padding: 13px 12px; }
+    .kpi .kv { font-size: 16.5px; }
+    table.scan { font-size: 11.5px; }
+    table.scan th, table.scan td { padding: 6px 4px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div>
+      <h1>冰化了还不够凉</h1>
+      <p class="sub">往热饮、手冲咖啡或常温饮品里投冰块，用固液相变能量守恒（显热 + 熔化潜热）精确算出终温、化冰稀释度、达标所需冰量，并对照“不化冰”的不锈钢冰粒。</p>
+    </div>
+    <span class="fict-pill">默认参数为虚构工程示例 · 1 atm 绝热平衡口径</span>
+  </header>
+
+  <div class="presets" id="presetBar" aria-label="快捷虚构示例">
+    <span>试看杯子：</span>
+  </div>
+
+  <div class="error-banner" id="errorBanner" role="alert">
+    <strong>输入越界或格式有误，已暂停热平衡计算：</strong>
+    <ul id="errorList"></ul>
+  </div>
+
+  <!-- Stage 1: Vessel Phase View + Thermal Summary -->
+  <div class="stage-grid">
+    <section class="card vessel-wrap" aria-label="杯中相态与温度标尺">
+      <h2><span>杯中相态与稀释剖面</span><span class="hint" id="cupMeta">300g 液体 + 80g 冰</span></h2>
+      <div class="svg-box">
+        <svg id="vesselSvg" viewBox="0 0 360 280" role="img" aria-label="杯中液位分层与温度变化剖面图"></svg>
+      </div>
+      <div class="phase-foot">
+        <span>最终液量：<strong id="ftLiq">—</strong></span>
+        <span>化冰水：<strong id="ftMelt">—</strong></span>
+        <span>剩浮冰：<strong id="ftRem">—</strong></span>
+      </div>
+    </section>
+
+    <section class="card" aria-label="平衡终温与能量分解">
+      <div class="verdict-box" id="verdictBox">
+        <span id="verdictTitle">计算中…</span>
+        <span class="phase-chip" id="phaseChip">—</span>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kl">热平衡终温</div>
+          <div class="kv" id="kpiTemp">—</div>
+          <div class="ks" id="kpiTempSub"></div>
+        </div>
+        <div class="kpi">
+          <div class="kl">原液浓度保留率</div>
+          <div class="kv" id="kpiConc">—</div>
+          <div class="ks" id="kpiConcSub"></div>
+        </div>
+        <div class="kpi">
+          <div class="kl">达标目标温需冰量</div>
+          <div class="kv" id="kpiReqIce">—</div>
+          <div class="ks" id="kpiReqIceSub"></div>
+        </div>
+        <div class="kpi">
+          <div class="kl">熔化潜热吸冷占比</div>
+          <div class="kv" id="kpiLatent">—</div>
+          <div class="ks" id="kpiLatentSub"></div>
+        </div>
+      </div>
+
+      <div class="energy-box">
+        <div class="energy-title">
+          <span>冰块吸热三段拆解（能量守恒）</span>
+          <span id="energyTotal" style="font-family:var(--mono);color:var(--muted);">—</span>
+        </div>
+        <div class="e-bar">
+          <div class="e-seg-sens" id="segSens" style="width:0%"></div>
+          <div class="e-seg-lat" id="segLat" style="width:0%"></div>
+          <div class="e-seg-warm" id="segWarm" style="width:0%"></div>
+        </div>
+        <div class="e-legend">
+          <span><i class="dot" style="background:#5a9bd4"></i>冰升温 <b id="lgSens">—</b></span>
+          <span><i class="dot" style="background:#1b6ca8"></i>熔化潜热 <b id="lgLat">—</b></span>
+          <span><i class="dot" style="background:#89c4e1"></i>冰水升温 <b id="lgWarm">—</b></span>
+        </div>
+      </div>
+
+      <div class="steel-box" id="steelBox">
+        <strong>如果换成“不化冰”的不锈钢冰粒（c = 0.50 kJ/(kg·K)）：</strong>
+        <span id="steelText">—</span>
+      </div>
+    </section>
+  </div>
+
+  <!-- Stage 2: Parameters -->
+  <section class="card param-card" aria-label="热液、冰块与杯体参数">
+    <h2><span>饮品、冰块与杯体参数</span><span class="hint">修改任意数值立即重算并保存在本机</span></h2>
+    <div class="form-grid">
+      <div class="field">
+        <label for="inpLiqG">液体质量 (g)</label>
+        <input id="inpLiqG" type="number" min="20" max="10000" step="10">
+        <span class="uh">20–10,000 g</span>
+      </div>
+      <div class="field">
+        <label for="inpLiqT">液体初温 (°C)</label>
+        <input id="inpLiqT" type="number" min="0.1" max="100" step="1">
+        <span class="uh">0.1–100 °C</span>
+      </div>
+      <div class="field">
+        <label for="inpLiqCp">液体比热容 (kJ/kg·K)</label>
+        <input id="inpLiqCp" type="number" min="1.5" max="4.5" step="0.01">
+        <span class="uh">水/茶 4.184 · 奶 3.93 · 烈酒 3.50</span>
+      </div>
+      <div class="field">
+        <label for="inpTargetT">期望目标温度 (°C)</label>
+        <input id="inpTargetT" type="number" min="0" max="60" step="1">
+        <span class="uh">0–60 °C</span>
+      </div>
+      <div class="field">
+        <label for="inpIceG">投入冰块质量 (g)</label>
+        <input id="inpIceG" type="number" min="5" max="5000" step="5">
+        <span class="uh">5–5,000 g</span>
+      </div>
+      <div class="field">
+        <label for="inpIceT">冰块初温 (°C)</label>
+        <input id="inpIceT" type="number" min="-30" max="0" step="1">
+        <span class="uh">冷冻室常 -18 °C，冰柜 0 °C</span>
+      </div>
+      <div class="field">
+        <label for="inpCupG">杯体质量 (g)</label>
+        <input id="inpCupG" type="number" min="0" max="3000" step="10">
+        <span class="uh">0=忽略热杯壁，玻璃杯常 250g</span>
+      </div>
+      <div class="field">
+        <label for="inpCupCp">杯体比热容 (kJ/kg·K)</label>
+        <input id="inpCupCp" type="number" min="0" max="2" step="0.02">
+        <span class="uh">玻璃 0.84 · 陶瓷 0.85 · 钢 0.50</span>
+      </div>
+    </div>
+    <div style="margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:12.5px;color:var(--muted);">
+      <label for="inpLeak" style="font-weight:600;color:var(--ink);">过程环境漏入热量 (kJ)：</label>
+      <input id="inpLeak" type="number" min="0" max="500" step="1" style="width:90px;padding:4px 7px;border:1px solid var(--line);border-radius:6px;font-family:var(--mono);font-size:13px;">
+      <span>0 = 理想绝热；若室温下放很久可适当填正值观察多化多少冰</span>
+    </div>
+  </section>
+
+  <!-- Stage 3: Suggestions + Exports on Left, Ice Mass Scan on Right -->
+  <div class="lower-grid">
+    <section class="card" aria-label="调冰建议与导出">
+      <h2><span>怎么兼顾够凉又不太淡？</span><span class="hint">点击「采用」直改输入，可随时撤销</span></h2>
+      <div class="undo-bar" id="undoBar">
+        <span id="undoText">已采用改法</span>
+        <button class="btn" id="btnUndo" type="button">撤销上次采用</button>
+      </div>
+      <div class="sug-list" id="sugList"></div>
+
+      <div class="btn-bar">
+        <button class="btn" id="btnReset" type="button">恢复默认</button>
+        <button class="btn" id="btnImportJson" type="button">导入 JSON</button>
+        <input id="fileImport" type="file" accept=".json,application/json" class="sr-only">
+        <button class="btn" id="btnCsv" type="button">导出 CSV</button>
+        <button class="btn" id="btnMd" type="button">导出 Markdown</button>
+        <button class="btn" id="btnJson" type="button">导出 JSON</button>
+        <button class="btn primary" id="btnPng" type="button">下载结果卡 PNG</button>
+      </div>
+      <div class="status-msg" id="statusMsg"></div>
+    </section>
+
+    <section class="card" aria-label="冰块质量梯度扫描表">
+      <h2><span>不同加冰量对照表</span><span class="hint">点任意一行直接切换投入冰量</span></h2>
+      <div class="table-wrap">
+        <table class="scan">
+          <thead>
+            <tr>
+              <th>冰量</th>
+              <th>平衡终温</th>
+              <th>化冰 / 剩冰</th>
+              <th>原液浓度</th>
+              <th>达标</th>
+            </tr>
+          </thead>
+          <tbody id="scanBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <section class="card" aria-label="物理常数与边界声明">
+    <h2><span>热力学常数与边界声明</span></h2>
+    <ul class="boundary-list">
+      <li><strong>参考物理常数（1 atm）</strong>：液态水比热容 <code>4.184 kJ/(kg·K)</code>、冰比热容 <code>2.09 kJ/(kg·K)</code>、冰熔化潜热 <code>333.55 kJ/kg</code>、不锈钢冰粒参考比热容 <code>0.50 kJ/(kg·K)</code>。</li>
+      <li><strong>能量守恒口径</strong>：以 <code>0 °C</code> 液态水为焓零点，完整求解「全部融化（<code>T_f &gt; 0</code>）」「0°C 冰水共存（部分融化）」「极寒冰量冻结部分/全部液体」三种相态。</li>
+      <li><strong>不适用范围</strong>：默认数值与快捷示例均为虚构示例；本工具计算的是充分换热后的<strong>热力学平衡终态</strong>，不模拟融冰速度（取决于冰块形状与搅拌），不计高浓度糖/酒精引起的冰点下降（冰点按 0°C 近似），不作食品安全或饮用建议。</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.AppCore = factory();
+  }
+}(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var C_WATER = 4.184;   // kJ/(kg·K)
+  var C_ICE = 2.09;      // kJ/(kg·K)
+  var L_FUSION = 333.55; // kJ/kg
+  var C_STEEL = 0.50;    // kJ/(kg·K) reference 304 stainless steel
+
+  var DEFAULT_INPUT = {
+    liquidG: 300,
+    liquidTempC: 85,
+    liquidCp: 4.184,
+    iceG: 80,
+    iceTempC: -18,
+    targetTempC: 10,
+    cupG: 250,
+    cupCp: 0.84,
+    heatLeakKJ: 0
+  };
+
+  var PRESETS = [
+    {
+      id: 'hot_tea_80g',
+      label: '默认虚构示例（300g 85°C热茶 + 80g冰）',
+      note: '虚构示例：热茶直接加80g冰，冰全化光终温仍52.7°C，远不够凉',
+      input: Object.assign({}, DEFAULT_INPUT)
+    },
+    {
+      id: 'japanese_iced_coffee',
+      label: '日式急冷手冲示例（180g 90°C浓缩 + 150g冰）',
+      note: '虚构示例：高浓度热液配大量冰，融冰正好补足水量且拉到冰爽区',
+      input: {
+        liquidG: 180, liquidTempC: 90, liquidCp: 4.184,
+        iceG: 150, iceTempC: -12, targetTempC: 8,
+        cupG: 200, cupCp: 0.84, heatLeakKJ: 0
+      }
+    },
+    {
+      id: 'room_soda_chill',
+      label: '常温汽水冰镇示例（330g 25°C + 120g冰）',
+      note: '虚构示例：常温饮料投入较多冰块进入0°C冰水共存态，还有剩余浮冰',
+      input: {
+        liquidG: 330, liquidTempC: 25, liquidCp: 4.184,
+        iceG: 120, iceTempC: -18, targetTempC: 4,
+        cupG: 200, cupCp: 0.84, heatLeakKJ: 0
+      }
+    },
+    {
+      id: 'whisky_rocks',
+      label: '烈酒加单颗大冰示例（60g 22°C烈酒 + 45g冰）',
+      note: '虚构示例：较低比热容液体（3.50）配一颗大冰，对比不锈钢冰粒差异',
+      input: {
+        liquidG: 60, liquidTempC: 22, liquidCp: 3.50,
+        iceG: 45, iceTempC: -18, targetTempC: 2,
+        cupG: 220, cupCp: 0.84, heatLeakKJ: 0
+      }
+    }
+  ];
+
+  function cloneInput(inp) {
+    return {
+      liquidG: inp.liquidG,
+      liquidTempC: inp.liquidTempC,
+      liquidCp: inp.liquidCp,
+      iceG: inp.iceG,
+      iceTempC: inp.iceTempC,
+      targetTempC: inp.targetTempC,
+      cupG: inp.cupG,
+      cupCp: inp.cupCp,
+      heatLeakKJ: inp.heatLeakKJ
+    };
+  }
+
+  function isNum(v) {
+    return typeof v === 'number' && Number.isFinite(v);
+  }
+
+  function validateInput(raw) {
+    if (!raw || typeof raw !== 'object') {
+      return { ok: false, errors: ['输入对象为空或格式不正确'] };
+    }
+    var errors = [];
+    var liquidG = Number(raw.liquidG);
+    if (!isNum(liquidG) || liquidG < 20 || liquidG > 10000) {
+      errors.push('液体质量需在 20 到 10,000 g 之间');
+    }
+    var liquidTempC = Number(raw.liquidTempC);
+    if (!isNum(liquidTempC) || liquidTempC < 0.1 || liquidTempC > 100) {
+      errors.push('液体初温需在 0.1 到 100 °C 之间');
+    }
+    var liquidCp = Number(raw.liquidCp);
+    if (!isNum(liquidCp) || liquidCp < 1.5 || liquidCp > 4.5) {
+      errors.push('液体比热容需在 1.5 到 4.5 kJ/(kg·K) 之间');
+    }
+    var iceG = Number(raw.iceG);
+    if (!isNum(iceG) || iceG < 5 || iceG > 5000) {
+      errors.push('冰块质量需在 5 到 5,000 g 之间');
+    }
+    var iceTempC = Number(raw.iceTempC);
+    if (!isNum(iceTempC) || iceTempC < -30 || iceTempC > 0) {
+      errors.push('冰块初温需在 -30 到 0 °C 之间');
+    }
+    var targetTempC = Number(raw.targetTempC);
+    if (!isNum(targetTempC) || targetTempC < 0 || targetTempC > 60) {
+      errors.push('期望目标温度需在 0 到 60 °C 之间');
+    }
+    var cupG = Number(raw.cupG);
+    if (!isNum(cupG) || cupG < 0 || cupG > 3000) {
+      errors.push('杯体质量需在 0 到 3,000 g 之间');
+    }
+    var cupCp = Number(raw.cupCp);
+    if (!isNum(cupCp) || cupCp < 0 || cupCp > 2.0) {
+      errors.push('杯体比热容需在 0 到 2.0 kJ/(kg·K) 之间');
+    }
+    var heatLeakKJ = Number(raw.heatLeakKJ);
+    if (!isNum(heatLeakKJ) || heatLeakKJ < 0 || heatLeakKJ > 500) {
+      errors.push('环境漏热需在 0 到 500 kJ 之间');
+    }
+
+    if (errors.length > 0) {
+      return { ok: false, errors: errors };
+    }
+    return {
+      ok: true,
+      errors: [],
+      input: {
+        liquidG: liquidG,
+        liquidTempC: liquidTempC,
+        liquidCp: liquidCp,
+        iceG: iceG,
+        iceTempC: iceTempC,
+        targetTempC: targetTempC,
+        cupG: cupG,
+        cupCp: cupCp,
+        heatLeakKJ: heatLeakKJ
+      }
+    };
+  }
+
+  function solveEquilibrium(inp, iceOverrideG) {
+    var iceG = typeof iceOverrideG === 'number' ? iceOverrideG : inp.iceG;
+    var mL = inp.liquidG / 1000;
+    var mI = iceG / 1000;
+    var mC = inp.cupG / 1000;
+    var qLeak = inp.heatLeakKJ;
+
+    var cWarm = mL * inp.liquidCp + mC * inp.cupCp; // kJ/K for liquid + cup
+    var qWarm = cWarm * inp.liquidTempC + qLeak;    // kJ released cooling liquid+cup to 0°C + leak
+    var qIceSens = mI * C_ICE * (0 - inp.iceTempC); // kJ to warm ice to 0°C
+    var qIceLat = mI * L_FUSION;                    // kJ to melt all ice at 0°C
+
+    var hNet = qWarm - qIceSens - qIceLat;
+
+    var phase;       // 'all_melted' | 'ice_water' | 'partial_freeze' | 'all_frozen'
+    var phaseLabel;
+    var finalTempC;
+    var meltedG;
+    var remainingIceG;
+    var frozenLiquidG = 0;
+    var qIceWaterWarm = 0;
+    var qLatentUsed = 0;
+    var qIceSensUsed = 0;
+
+    if (hNet > 1e-12) {
+      // All ice melted, final temp > 0°C
+      phase = 'all_melted';
+      phaseLabel = '冰块全部融化';
+      var cAllLiq = cWarm + mI * C_WATER;
+      finalTempC = hNet / cAllLiq;
+      meltedG = iceG;
+      remainingIceG = 0;
+      qIceSensUsed = qIceSens;
+      qLatentUsed = qIceLat;
+      qIceWaterWarm = mI * C_WATER * finalTempC;
+    } else if (qWarm >= qIceSens - 1e-12) {
+      // Ice-water coexistence at 0°C
+      phase = 'ice_water';
+      phaseLabel = '0°C 冰水共存（有剩余浮冰）';
+      finalTempC = 0;
+      var mMelt = Math.min(mI, Math.max(0, (qWarm - qIceSens) / L_FUSION));
+      meltedG = mMelt * 1000;
+      remainingIceG = Math.max(0, iceG - meltedG);
+      qIceSensUsed = qIceSens;
+      qLatentUsed = mMelt * L_FUSION;
+      qIceWaterWarm = 0;
+    } else {
+      // Extreme subzero ice freezes part or all of the liquid
+      var excessCold = qIceSens - qWarm; // > 0
+      var qFreezeAll = mL * L_FUSION;
+      if (excessCold <= qFreezeAll + 1e-12) {
+        phase = 'partial_freeze';
+        phaseLabel = '0°C 冰量极大（部分原液被冻住）';
+        finalTempC = 0;
+        meltedG = 0;
+        var mFreeze = Math.min(mL, excessCold / L_FUSION);
+        frozenLiquidG = mFreeze * 1000;
+        remainingIceG = iceG + frozenLiquidG;
+        qIceSensUsed = qIceSens;
+        qLatentUsed = -mFreeze * L_FUSION;
+      } else {
+        phase = 'all_frozen';
+        phaseLabel = '全冻实（终温低于 0°C）';
+        meltedG = 0;
+        frozenLiquidG = inp.liquidG;
+        remainingIceG = iceG + inp.liquidG;
+        var cAllSolid = (mL + mI) * C_ICE + mC * inp.cupCp;
+        finalTempC = -(excessCold - qFreezeAll) / cAllSolid;
+        qIceSensUsed = mI * C_ICE * (finalTempC - inp.iceTempC);
+        qLatentUsed = -qFreezeAll;
+      }
+    }
+
+    var finalLiquidG = Math.max(0, inp.liquidG - frozenLiquidG + meltedG);
+    var origConcPct = finalLiquidG > 1e-9 ? ((inp.liquidG - frozenLiquidG) / finalLiquidG) * 100 : 0;
+    var dilutionPct = finalLiquidG > 1e-9 ? (meltedG / finalLiquidG) * 100 : 0;
+
+    // Cooling absorbed by ice total (when melting/warming):
+    var qFromWarm = cWarm * (inp.liquidTempC - finalTempC) + qLeak;
+    var latentSharePct = (qFromWarm > 1e-9 && qLatentUsed > 0) ? (qLatentUsed / qFromWarm) * 100 : 0;
+
+    // Required ice to reach targetTempC
+    var reqIceG = null;
+    var reqIceConcPct = null;
+    var alreadyBelowTarget = inp.liquidTempC <= inp.targetTempC + 1e-9 && qLeak <= 1e-9;
+    if (!alreadyBelowTarget) {
+      var qNeedTarget = cWarm * (inp.liquidTempC - inp.targetTempC) + qLeak;
+      if (qNeedTarget > 0) {
+        var qPerKgIce = C_ICE * (0 - inp.iceTempC) + L_FUSION + C_WATER * inp.targetTempC;
+        reqIceG = (qNeedTarget / qPerKgIce) * 1000;
+        reqIceConcPct = (inp.liquidG / (inp.liquidG + reqIceG)) * 100;
+      } else {
+        reqIceG = 0;
+        reqIceConcPct = 100;
+      }
+    }
+
+    // Stainless steel ice cube comparison (same mass iceG, same initial temp iceTempC, NO phase change)
+    var steelFinalTempC = (cWarm * inp.liquidTempC + mI * C_STEEL * inp.iceTempC + qLeak) / (cWarm + mI * C_STEEL);
+    var steelDropC = inp.liquidTempC - steelFinalTempC;
+    var iceDropC = inp.liquidTempC - finalTempC;
+    var steelEquivG = null;
+    if (finalTempC > inp.iceTempC + 1e-6 && qFromWarm > 0) {
+      steelEquivG = (qFromWarm / (C_STEEL * (finalTempC - inp.iceTempC))) * 1000;
+    }
+
+    // Verdict classification
+    var reachedTarget = finalTempC <= inp.targetTempC + 0.05;
+    var tone;
+    var verdictTitle;
+    if (phase === 'all_frozen' || phase === 'partial_freeze') {
+      tone = 'warn';
+      verdictTitle = '冰量过大：零下冰块把部分原液冻住了（终温 ' + finalTempC.toFixed(1) + ' °C）';
+    } else if (!reachedTarget) {
+      tone = 'danger';
+      verdictTitle = '冰化光了还不够凉：终温 ' + finalTempC.toFixed(1) + ' °C（比目标高 ' + (finalTempC - inp.targetTempC).toFixed(1) + ' °C）';
+    } else if (origConcPct < 65) {
+      tone = 'warn';
+      verdictTitle = '够凉但明显化淡：终温 ' + finalTempC.toFixed(1) + ' °C，原液浓度只剩 ' + origConcPct.toFixed(1) + '%';
+    } else {
+      tone = 'safe';
+      verdictTitle = '达标且风味保留较好：终温 ' + finalTempC.toFixed(1) + ' °C，原液占 ' + origConcPct.toFixed(1) + '%';
+    }
+
+    return {
+      iceG: iceG,
+      phase: phase,
+      phaseLabel: phaseLabel,
+      finalTempC: finalTempC,
+      reachedTarget: reachedTarget,
+      meltedG: meltedG,
+      remainingIceG: remainingIceG,
+      frozenLiquidG: frozenLiquidG,
+      finalLiquidG: finalLiquidG,
+      origConcPct: origConcPct,
+      dilutionPct: dilutionPct,
+      energy: {
+        qWarmToZeroKJ: qWarm,
+        qFromWarmKJ: qFromWarm,
+        qIceSensKJ: qIceSensUsed,
+        qLatentKJ: qLatentUsed,
+        qIceWaterWarmKJ: qIceWaterWarm,
+        latentSharePct: latentSharePct
+      },
+      target: {
+        alreadyBelow: alreadyBelowTarget,
+        reqIceG: reqIceG,
+        reqIceConcPct: reqIceConcPct
+      },
+      steelCompare: {
+        sameMassFinalTempC: steelFinalTempC,
+        sameMassDropC: steelDropC,
+        iceDropC: iceDropC,
+        equivMassG: steelEquivG
+      },
+      tone: tone,
+      verdictTitle: verdictTitle
+    };
+  }
+
+  function buildSuggestions(inp, cur) {
+    var list = [];
+    // 1. Add exact required ice to hit target temp
+    if (!cur.reachedTarget && cur.target.reqIceG !== null && cur.target.reqIceG > inp.iceG + 0.5 && cur.target.reqIceG <= 5000) {
+      var targetIceCeil = Math.ceil(cur.target.reqIceG);
+      var afterAdd = solveEquilibrium(inp, targetIceCeil);
+      list.push({
+        id: 'add_ice_to_target',
+        title: '加冰至 ' + targetIceCeil + ' g（刚好拉到 ' + inp.targetTempC + ' °C 目标）',
+        summary: '按当前热液初温与杯体热容，至少需 ' + cur.target.reqIceG.toFixed(1) + ' g 冰才能压到 ' + inp.targetTempC + ' °C；届时原液浓度保留率将变为 ' + afterAdd.origConcPct.toFixed(1) + '%。',
+        patch: { iceG: targetIceCeil }
+      });
+    }
+
+    // 2. Pre-cool hot liquid to 40°C before adding ice (dramatically cuts dilution!)
+    if (inp.liquidTempC > 45) {
+      var preCool = solveEquilibrium(Object.assign(cloneInput(inp), { liquidTempC: 40 }));
+      var preReq = preCool.target.reqIceG !== null ? Math.ceil(preCool.target.reqIceG) : null;
+      list.push({
+        id: 'precool_to_40',
+        title: '先晾到 40 °C 再加冰（同量冰终温直降 ' + (cur.finalTempC - preCool.finalTempC).toFixed(1) + ' °C）',
+        summary: '先把热液自然放凉到 40 °C 再投同样 ' + inp.iceG + ' g 冰，终温会降到 ' + preCool.finalTempC.toFixed(1) + ' °C' + (preReq !== null ? ('；若想达标 ' + inp.targetTempC + ' °C 也只需 ' + preReq + ' g 冰，少化一大半水') : '') + '。',
+        patch: { liquidTempC: 40 }
+      });
+    }
+
+    // 3. Pre-chill cup (ignore warm cup heat load by setting cupG=0) if cup is heavy & liquid hot
+    if (inp.cupG >= 150 && inp.cupCp > 0.2 && inp.liquidTempC > 35) {
+      var chilledCup = solveEquilibrium(Object.assign(cloneInput(inp), { cupG: 0 }));
+      var diffT = cur.finalTempC - chilledCup.finalTempC;
+      if (diffT >= 1.5) {
+        list.push({
+          id: 'prechill_cup',
+          title: '先冰杯（去掉温热杯壁放热，终温再降 ' + diffT.toFixed(1) + ' °C）',
+          summary: '当前 ' + inp.cupG + ' g 热杯壁自身就会释放 ' + ((inp.cupG / 1000) * inp.cupCp * (inp.liquidTempC - cur.finalTempC)).toFixed(1) + ' kJ 热量；提前冰杯（按杯体零放热计）终温可降至 ' + chilledCup.finalTempC.toFixed(1) + ' °C。',
+          patch: { cupG: 0 }
+        });
+      }
+    }
+
+    return list;
+  }
+
+  function analyze(rawInput) {
+    var val = validateInput(rawInput);
+    if (!val.ok) {
+      return { ok: false, errors: val.errors };
+    }
+    var inp = val.input;
+    var cur = solveEquilibrium(inp);
+
+    // Ice mass gradient scan (6 strictly increasing steps within [5, 5000])
+    var baseSteps = [40, 80, 120, 180, 260, 360];
+    if (inp.liquidG >= 1000) {
+      var maxStep = Math.min(5000, Math.max(600, Math.round(inp.liquidG * 0.6)));
+      var fracs = [0.12, 0.25, 0.40, 0.58, 0.78, 1.0];
+      baseSteps = fracs.map(function (f) {
+        return Math.min(5000, Math.max(5, Math.round((maxStep * f) / 10) * 10));
+      });
+    }
+    var iceScan = baseSteps.map(function (g) {
+      var r = solveEquilibrium(inp, g);
+      return {
+        iceG: g,
+        finalTempC: r.finalTempC,
+        meltedG: r.meltedG,
+        remainingIceG: r.remainingIceG,
+        origConcPct: r.origConcPct,
+        phaseLabel: r.phaseLabel,
+        reachedTarget: r.reachedTarget
+      };
+    });
+
+    var suggestions = buildSuggestions(inp, cur);
+
+    return {
+      ok: true,
+      input: inp,
+      current: cur,
+      iceScan: iceScan,
+      suggestions: suggestions
+    };
+  }
+
+  return {
+    C_WATER: C_WATER,
+    C_ICE: C_ICE,
+    L_FUSION: L_FUSION,
+    C_STEEL: C_STEEL,
+    DEFAULT_INPUT: DEFAULT_INPUT,
+    PRESETS: PRESETS,
+    cloneInput: cloneInput,
+    validateInput: validateInput,
+    solveEquilibrium: solveEquilibrium,
+    analyze: analyze
+  };
+}));
+
+</script>
+<script>
+(function () {
+  'use strict';
+
+  var Core = window.AppCore;
+  var STORAGE_KEY = 'ice_melt_v1_state';
+
+  var state = Core.cloneInput(Core.DEFAULT_INPUT);
+  var lastUndoSnapshot = null;
+  var lastUndoLabel = '';
+  var lastResult = null;
+
+  var els = {
+    presetBar: document.getElementById('presetBar'),
+    errorBanner: document.getElementById('errorBanner'),
+    errorList: document.getElementById('errorList'),
+    cupMeta: document.getElementById('cupMeta'),
+    vesselSvg: document.getElementById('vesselSvg'),
+    ftLiq: document.getElementById('ftLiq'),
+    ftMelt: document.getElementById('ftMelt'),
+    ftRem: document.getElementById('ftRem'),
+    verdictBox: document.getElementById('verdictBox'),
+    verdictTitle: document.getElementById('verdictTitle'),
+    phaseChip: document.getElementById('phaseChip'),
+    kpiTemp: document.getElementById('kpiTemp'),
+    kpiTempSub: document.getElementById('kpiTempSub'),
+    kpiConc: document.getElementById('kpiConc'),
+    kpiConcSub: document.getElementById('kpiConcSub'),
+    kpiReqIce: document.getElementById('kpiReqIce'),
+    kpiReqIceSub: document.getElementById('kpiReqIceSub'),
+    kpiLatent: document.getElementById('kpiLatent'),
+    kpiLatentSub: document.getElementById('kpiLatentSub'),
+    energyTotal: document.getElementById('energyTotal'),
+    segSens: document.getElementById('segSens'),
+    segLat: document.getElementById('segLat'),
+    segWarm: document.getElementById('segWarm'),
+    lgSens: document.getElementById('lgSens'),
+    lgLat: document.getElementById('lgLat'),
+    lgWarm: document.getElementById('lgWarm'),
+    steelText: document.getElementById('steelText'),
+    inpLiqG: document.getElementById('inpLiqG'),
+    inpLiqT: document.getElementById('inpLiqT'),
+    inpLiqCp: document.getElementById('inpLiqCp'),
+    inpTargetT: document.getElementById('inpTargetT'),
+    inpIceG: document.getElementById('inpIceG'),
+    inpIceT: document.getElementById('inpIceT'),
+    inpCupG: document.getElementById('inpCupG'),
+    inpCupCp: document.getElementById('inpCupCp'),
+    inpLeak: document.getElementById('inpLeak'),
+    undoBar: document.getElementById('undoBar'),
+    undoText: document.getElementById('undoText'),
+    btnUndo: document.getElementById('btnUndo'),
+    sugList: document.getElementById('sugList'),
+    btnReset: document.getElementById('btnReset'),
+    btnImportJson: document.getElementById('btnImportJson'),
+    fileImport: document.getElementById('fileImport'),
+    btnCsv: document.getElementById('btnCsv'),
+    btnMd: document.getElementById('btnMd'),
+    btnJson: document.getElementById('btnJson'),
+    btnPng: document.getElementById('btnPng'),
+    statusMsg: document.getElementById('statusMsg'),
+    scanBody: document.getElementById('scanBody')
+  };
+
+  function setStatus(m) { els.statusMsg.textContent = m; }
+  function fmt(n, d) { return (typeof n === 'number' && Number.isFinite(n)) ? n.toFixed(d) : '—'; }
+  function escHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function saveLocal() {
+    try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  }
+
+  function loadLocal() {
+    try {
+      var raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      var parsed = JSON.parse(raw);
+      var chk = Core.validateInput(parsed);
+      if (chk.ok) { state = Core.cloneInput(chk.input); return true; }
+    } catch (e) {}
+    return false;
+  }
+
+  function syncInputs() {
+    els.inpLiqG.value = String(state.liquidG);
+    els.inpLiqT.value = String(state.liquidTempC);
+    els.inpLiqCp.value = String(state.liquidCp);
+    els.inpTargetT.value = String(state.targetTempC);
+    els.inpIceG.value = String(state.iceG);
+    els.inpIceT.value = String(state.iceTempC);
+    els.inpCupG.value = String(state.cupG);
+    els.inpCupCp.value = String(state.cupCp);
+    els.inpLeak.value = String(state.heatLeakKJ);
+  }
+
+  function readRawInputs() {
+    function p(el) { var s = String(el.value).trim(); return s === '' ? NaN : Number(s); }
+    return {
+      liquidG: p(els.inpLiqG),
+      liquidTempC: p(els.inpLiqT),
+      liquidCp: p(els.inpLiqCp),
+      targetTempC: p(els.inpTargetT),
+      iceG: p(els.inpIceG),
+      iceTempC: p(els.inpIceT),
+      cupG: p(els.inpCupG),
+      cupCp: p(els.inpCupCp),
+      heatLeakKJ: p(els.inpLeak)
+    };
+  }
+
+  function setExportsEnabled(on) {
+    els.btnCsv.disabled = !on;
+    els.btnMd.disabled = !on;
+    els.btnJson.disabled = !on;
+    els.btnPng.disabled = !on;
+  }
+
+  function tempColor(t) {
+    if (t <= 4) return '#1b6ca8';
+    if (t <= 15) return '#2784b5';
+    if (t <= 35) return '#c48a34';
+    return '#c95224';
+  }
+
+  function renderVesselSvg(cur, inp) {
+    var parts = [];
+    parts.push('<rect x="0" y="0" width="360" height="280" fill="transparent"/>');
+    if (!cur || !inp) {
+      parts.push('<text x="180" y="145" text-anchor="middle" fill="#b52a2a" font-size="13.5" font-weight="600">参数无效，无法绘制相态剖面</text>');
+      els.vesselSvg.innerHTML = parts.join('');
+      return;
+    }
+
+    // Cup geometry on left-center (x: 56..206, y: 42..246)
+    var cupX = 56, cupW = 150, cupTop = 42, cupBot = 244;
+    var cupH = cupBot - cupTop;
+    var totalMass = Math.max(1, inp.liquidG + inp.iceG);
+    var fillH = cupH * 0.80; // fill up to 80% of glass height
+
+    var origLiqG = Math.max(0, inp.liquidG - cur.frozenLiquidG);
+    var meltedG = cur.meltedG;
+    var remIceG = cur.remainingIceG;
+
+    var hOrig = (origLiqG / totalMass) * fillH;
+    var hMelt = (meltedG / totalMass) * fillH;
+    var hIce = (remIceG / totalMass) * fillH;
+
+    var liqColor = tempColor(cur.finalTempC);
+    // Clip interior of beaker
+    parts.push('<defs><clipPath id="cupClip"><rect x="' + (cupX + 3) + '" y="' + (cupTop + 2) + '" width="' + (cupW - 6) + '" height="' + (cupH - 5) + '" rx="10"/></clipPath></defs>');
+
+    parts.push('<g clip-path="url(#cupClip)">');
+    // 1. Original liquid layer at bottom
+    var yOrig = cupBot - 3 - hOrig;
+    if (hOrig > 0.5) {
+      parts.push('<rect x="' + cupX + '" y="' + yOrig.toFixed(1) + '" width="' + cupW + '" height="' + (hOrig + 2).toFixed(1) + '" fill="' + liqColor + '" fill-opacity="0.82"/>');
+    }
+    // 2. Melted ice water layer above original liquid (visualized distinctly for dilution clarity)
+    var yMelt = yOrig - hMelt;
+    if (hMelt > 0.5) {
+      parts.push('<rect x="' + cupX + '" y="' + yMelt.toFixed(1) + '" width="' + cupW + '" height="' + (hMelt + 0.5).toFixed(1) + '" fill="#7bc4e8" fill-opacity="0.68"/>');
+      parts.push('<line x1="' + cupX + '" y1="' + yOrig.toFixed(1) + '" x2="' + (cupX + cupW) + '" y2="' + yOrig.toFixed(1) + '" stroke="#ffffff" stroke-dasharray="4,3" stroke-width="1.2" stroke-opacity="0.8"/>');
+    }
+    // 3. Remaining floating ice cubes at top
+    var yIce = yMelt - hIce;
+    if (hIce > 1) {
+      parts.push('<rect x="' + cupX + '" y="' + yIce.toFixed(1) + '" width="' + cupW + '" height="' + hIce.toFixed(1) + '" fill="#d9effc" fill-opacity="0.9"/>');
+      // Draw stylized ice cubes inside ice band
+      var cols = 3;
+      var cw = (cupW - 24) / cols;
+      var ch = Math.min(24, Math.max(10, hIce - 6));
+      for (var ci = 0; ci < cols; ci++) {
+        var cx = cupX + 10 + ci * (cw + 2);
+        var cy = yIce + Math.max(2, (hIce - ch) / 2);
+        parts.push('<rect x="' + cx.toFixed(1) + '" y="' + cy.toFixed(1) + '" width="' + (cw - 4).toFixed(1) + '" height="' + ch.toFixed(1) + '" rx="4" fill="#ffffff" fill-opacity="0.78" stroke="#82bfe2" stroke-width="1.2"/>');
+      }
+    }
+    parts.push('</g>');
+
+    // Cup outline
+    parts.push('<rect x="' + cupX + '" y="' + cupTop + '" width="' + cupW + '" height="' + cupH + '" rx="12" fill="none" stroke="#546677" stroke-width="2.5"/>');
+
+    // Labels inside/near layers
+    if (hOrig >= 18) {
+      parts.push('<text x="' + (cupX + cupW / 2) + '" y="' + (yOrig + hOrig / 2 + 4).toFixed(1) + '" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="700">原液 ' + fmt(origLiqG, 0) + 'g</text>');
+    }
+    if (hMelt >= 16) {
+      parts.push('<text x="' + (cupX + cupW / 2) + '" y="' + (yMelt + hMelt / 2 + 4).toFixed(1) + '" text-anchor="middle" fill="#132230" font-size="11" font-weight="700">化水 ' + fmt(meltedG, 0) + 'g</text>');
+    }
+    if (hIce >= 16) {
+      parts.push('<text x="' + (cupX + cupW / 2) + '" y="' + (yIce + hIce / 2 + 4).toFixed(1) + '" text-anchor="middle" fill="#145180" font-size="11" font-weight="700">剩冰 ' + fmt(remIceG, 0) + 'g</text>');
+    }
+    parts.push('<text x="' + (cupX + cupW / 2) + '" y="266" text-anchor="middle" fill="#546677" font-size="11.5" font-family="monospace">原液占比 ' + fmt(cur.origConcPct, 1) + '%</text>');
+
+    // Right side: Thermometer scale (0°C to 100°C)
+    var tx = 264, tTop = 48, tBot = 238, tH = tBot - tTop;
+    function ty(tempC) {
+      var clamped = Math.min(100, Math.max(-10, tempC));
+      return tBot - ((clamped + 10) / 110) * tH;
+    }
+    parts.push('<line x1="' + tx + '" y1="' + tTop + '" x2="' + tx + '" y2="' + tBot + '" stroke="#c8d6e3" stroke-width="6" stroke-linecap="round"/>');
+    // Ticks 0, 50, 100
+    [0, 50, 100].forEach(function (tk) {
+      var py = ty(tk);
+      parts.push('<line x1="' + (tx - 9) + '" y1="' + py.toFixed(1) + '" x2="' + (tx - 4) + '" y2="' + py.toFixed(1) + '" stroke="#7a8d9e" stroke-width="1.2"/>');
+      parts.push('<text x="' + (tx - 13) + '" y="' + (py + 3.5).toFixed(1) + '" text-anchor="end" fill="#7a8d9e" font-size="10" font-family="monospace">' + tk + '°</text>');
+    });
+
+    // Initial temp marker, target marker, final temp marker
+    var yInit = ty(inp.liquidTempC);
+    var yTgt = ty(inp.targetTempC);
+    var yFin = ty(cur.finalTempC);
+
+    // Fill mercury from -10 to finalTempC
+    parts.push('<line x1="' + tx + '" y1="' + tBot + '" x2="' + tx + '" y2="' + yFin.toFixed(1) + '" stroke="' + liqColor + '" stroke-width="6" stroke-linecap="round"/>');
+
+    // Init temp tick
+    parts.push('<circle cx="' + tx + '" cy="' + yInit.toFixed(1) + '" r="4" fill="#c95224" stroke="#fff" stroke-width="1.2"/>');
+    parts.push('<text x="' + (tx + 10) + '" y="' + (yInit + 4).toFixed(1) + '" fill="#c95224" font-size="11" font-family="monospace">初温 ' + fmt(inp.liquidTempC, 0) + '°C</text>');
+
+    // Target temp line
+    parts.push('<line x1="' + (tx - 6) + '" y1="' + yTgt.toFixed(1) + '" x2="' + (tx + 8) + '" y2="' + yTgt.toFixed(1) + '" stroke="#18725a" stroke-width="2" stroke-dasharray="2,2"/>');
+    var closeTgt = Math.abs(yTgt - yFin) < 18;
+    var finLblY = closeTgt ? Math.max(52, yFin - 5) : (Math.abs(yFin - yInit) < 16 ? (yFin + 15) : (yFin + 4));
+    var tgtLblY = closeTgt ? Math.min(252, yFin + 13) : (yTgt + 4);
+    parts.push('<text x="' + (tx + 10) + '" y="' + tgtLblY.toFixed(1) + '" fill="#18725a" font-size="11" font-family="monospace">目标 ' + fmt(inp.targetTempC, 0) + '°C</text>');
+
+    // Final temp badge
+    parts.push('<circle cx="' + tx + '" cy="' + yFin.toFixed(1) + '" r="5.5" fill="' + liqColor + '" stroke="#fff" stroke-width="1.6"/>');
+    parts.push('<text x="' + (tx + 10) + '" y="' + finLblY.toFixed(1) + '" fill="#132230" font-size="12" font-weight="800" font-family="monospace">终温 ' + fmt(cur.finalTempC, 1) + '°C</text>');
+
+    parts.push('<text x="' + tx + '" y="266" text-anchor="middle" fill="#546677" font-size="11">温度标尺</text>');
+
+    els.vesselSvg.innerHTML = parts.join('');
+  }
+
+  function renderError(errors) {
+    lastResult = null;
+    els.errorBanner.classList.add('show');
+    els.errorList.innerHTML = errors.map(function (e) { return '<li>' + escHtml(e) + '</li>'; }).join('');
+    els.verdictBox.className = 'verdict-box danger';
+    els.verdictTitle.textContent = '参数无效，已暂停热平衡计算';
+    els.phaseChip.textContent = '—';
+    els.cupMeta.textContent = '—';
+    renderVesselSvg(null, null);
+    els.ftLiq.textContent = '—'; els.ftMelt.textContent = '—'; els.ftRem.textContent = '—';
+    els.kpiTemp.textContent = '—'; els.kpiTempSub.textContent = '';
+    els.kpiConc.textContent = '—'; els.kpiConcSub.textContent = '';
+    els.kpiReqIce.textContent = '—'; els.kpiReqIceSub.textContent = '';
+    els.kpiLatent.textContent = '—'; els.kpiLatentSub.textContent = '';
+    els.energyTotal.textContent = '—';
+    els.segSens.style.width = '0%'; els.segLat.style.width = '0%'; els.segWarm.style.width = '0%';
+    els.lgSens.textContent = '—'; els.lgLat.textContent = '—'; els.lgWarm.textContent = '—';
+    els.steelText.textContent = '请修正输入参数后查看对比。';
+    els.sugList.innerHTML = '<div class="sug-item"><p>参数无效，无法生成调冰改法。</p></div>';
+    els.scanBody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">参数无效，对照表已清空</td></tr>';
+    setExportsEnabled(false);
+  }
+
+  function renderResult(res) {
+    lastResult = res;
+    var inp = res.input;
+    var c = res.current;
+    els.errorBanner.classList.remove('show');
+    els.errorList.innerHTML = '';
+    setExportsEnabled(true);
+
+    els.cupMeta.textContent = fmt(inp.liquidG, 0) + 'g ' + fmt(inp.liquidTempC, 0) + '°C 液 + ' + fmt(inp.iceG, 0) + 'g 冰';
+    els.ftLiq.textContent = fmt(c.finalLiquidG, 1) + ' g';
+    els.ftMelt.textContent = fmt(c.meltedG, 1) + ' g';
+    els.ftRem.textContent = fmt(c.remainingIceG, 1) + ' g';
+
+    els.verdictBox.className = 'verdict-box ' + c.tone;
+    els.verdictTitle.textContent = c.verdictTitle;
+    els.phaseChip.textContent = c.phaseLabel;
+
+    renderVesselSvg(c, inp);
+
+    // KPIs
+    els.kpiTemp.textContent = fmt(c.finalTempC, 2) + ' °C';
+    els.kpiTempSub.textContent = '较初温下降 ' + fmt(inp.liquidTempC - c.finalTempC, 2) + ' °C（目标 ' + fmt(inp.targetTempC, 0) + ' °C）';
+
+    els.kpiConc.textContent = fmt(c.origConcPct, 1) + '%';
+    els.kpiConcSub.textContent = '化冰水占 ' + fmt(c.dilutionPct, 1) + '%（总液重 ' + fmt(c.finalLiquidG, 0) + ' g）';
+
+    if (c.target.alreadyBelow) {
+      els.kpiReqIce.textContent = '0 g';
+      els.kpiReqIceSub.textContent = '液体初温已不高于目标温度';
+    } else if (c.target.reqIceG !== null) {
+      els.kpiReqIce.textContent = fmt(c.target.reqIceG, 1) + ' g';
+      els.kpiReqIceSub.textContent = '届时原液浓度约 ' + fmt(c.target.reqIceConcPct, 1) + '%';
+    } else {
+      els.kpiReqIce.textContent = '—';
+      els.kpiReqIceSub.textContent = '';
+    }
+
+    els.kpiLatent.textContent = fmt(c.energy.latentSharePct, 1) + '%';
+    els.kpiLatentSub.textContent = '熔化吸热 ' + fmt(Math.max(0, c.energy.qLatentKJ), 2) + ' kJ / 总吸热 ' + fmt(Math.max(0, c.energy.qFromWarmKJ), 2) + ' kJ';
+
+    // Energy bar
+    var eSens = Math.max(0, c.energy.qIceSensKJ);
+    var eLat = Math.max(0, c.energy.qLatentKJ);
+    var eWarm = Math.max(0, c.energy.qIceWaterWarmKJ);
+    var eSum = eSens + eLat + eWarm;
+    if (eSum > 1e-6) {
+      els.segSens.style.width = ((eSens / eSum) * 100).toFixed(1) + '%';
+      els.segLat.style.width = ((eLat / eSum) * 100).toFixed(1) + '%';
+      els.segWarm.style.width = ((eWarm / eSum) * 100).toFixed(1) + '%';
+    } else {
+      els.segSens.style.width = '0%'; els.segLat.style.width = '0%'; els.segWarm.style.width = '0%';
+    }
+    els.energyTotal.textContent = '冰侧总吸热 ' + fmt(eSum, 2) + ' kJ';
+    els.lgSens.textContent = fmt(eSens, 2) + ' kJ';
+    els.lgLat.textContent = fmt(eLat, 2) + ' kJ';
+    els.lgWarm.textContent = fmt(eWarm, 2) + ' kJ';
+
+    // Stainless steel comparison
+    var st = c.steelCompare;
+    var dropPhrase = st.sameMassDropC >= 0
+      ? ('仅降 ' + fmt(st.sameMassDropC, 2) + ' °C，对比真冰降了 ' + fmt(st.iceDropC, 2) + ' °C')
+      : ('受漏热影响反而净升 ' + fmt(-st.sameMassDropC, 2) + ' °C，未计沸腾汽化；对比真冰降了 ' + fmt(st.iceDropC, 2) + ' °C');
+    var steelMsg = '投入同等 ' + fmt(inp.iceG, 0) + ' g（' + fmt(inp.iceTempC, 0) + ' °C）不锈钢冰粒，虽不稀释，但因缺少熔化潜热，理论平衡温为 ' +
+      fmt(st.sameMassFinalTempC, 2) + ' °C（' + dropPhrase + '）。';
+    if (st.equivMassG !== null && st.equivMassG > 0) {
+      steelMsg += '想靠不锈钢达到真冰同等终温，约需 ' + fmt(st.equivMassG, 1) + ' g 钢块（约为冰重的 ' + fmt(st.equivMassG / inp.iceG, 1) + ' 倍）。';
+    }
+    els.steelText.textContent = steelMsg;
+
+    // Suggestions
+    if (!res.suggestions || res.suggestions.length === 0) {
+      els.sugList.innerHTML = '<div class="sug-item"><h4>当前冰量已达到目标温度</h4><p>可点击右侧不同冰量档位，或在上方微调原液初温与杯体热容观察稀释度变化。</p></div>';
+    } else {
+      els.sugList.innerHTML = res.suggestions.map(function (s, idx) {
+        return '<div class="sug-item"><h4>' + escHtml(s.title) + '</h4><p>' + escHtml(s.summary) + '</p>' +
+          '<button type="button" class="btn primary" data-sug-idx="' + idx + '">采用此改法</button></div>';
+      }).join('');
+    }
+
+    // Scan table
+    els.scanBody.innerHTML = res.iceScan.map(function (r) {
+      var isCur = Math.abs(r.iceG - inp.iceG) < 0.5;
+      return '<tr class="click-row' + (isCur ? ' cur-row' : '') + '" data-ice="' + r.iceG + '">' +
+        '<td>' + r.iceG + ' g</td>' +
+        '<td>' + fmt(r.finalTempC, 1) + ' °C</td>' +
+        '<td>' + fmt(r.meltedG, 0) + ' / ' + fmt(r.remainingIceG, 0) + ' g</td>' +
+        '<td>' + fmt(r.origConcPct, 1) + '%</td>' +
+        '<td><span class="tag-s ' + (r.reachedTarget ? 'ok' : 'hot') + '">' + (r.reachedTarget ? '达标' : '偏热') + '</span></td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  function recompute(persist) {
+    var raw = readRawInputs();
+    var res = Core.analyze(raw);
+    if (!res.ok) { renderError(res.errors); return; }
+    state = Core.cloneInput(res.input);
+    if (persist !== false) saveLocal();
+    renderResult(res);
+  }
+
+  // Exports
+  function triggerDownload(blob, filename) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+  }
+  function csvSafe(v) {
+    var s = String(v == null ? '' : v);
+    if (/^[=+@\t\r]/.test(s)) s = "'" + s;
+    if (/[",\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+
+  function exportCsv() {
+    if (!lastResult || !lastResult.ok) return;
+    var lines = [['投入冰量(g)', '平衡终温(°C)', '化冰量(g)', '剩冰量(g)', '原液浓度(%)', '是否达标'].map(csvSafe).join(',')];
+    lastResult.iceScan.forEach(function (r) {
+      lines.push([r.iceG, r.finalTempC.toFixed(2), r.meltedG.toFixed(1), r.remainingIceG.toFixed(1), r.origConcPct.toFixed(2), r.reachedTarget ? '是' : '否'].map(csvSafe).join(','));
+    });
+    triggerDownload(new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8' }), 'ice-melt-scan.csv');
+    setStatus('已导出 CSV（冰量梯度终温与稀释表）。');
+  }
+
+  function exportMd() {
+    if (!lastResult || !lastResult.ok) return;
+    var inp = lastResult.input;
+    var c = lastResult.current;
+    var md = [
+      '# 冰化了还不够凉 — 固液相变降温与稀释计算单',
+      '',
+      '> 提示：默认数值为虚构工程示例，按 1 atm 绝热平衡与 0 °C 冰点近似计算，不含融冰动力学时间曲线。',
+      '',
+      '## 当前设定与热平衡结果',
+      '- 液体：' + inp.liquidG + ' g · 初温 ' + inp.liquidTempC + ' °C · 比热容 ' + inp.liquidCp + ' kJ/(kg·K)',
+      '- 冰块：' + inp.iceG + ' g · 初温 ' + inp.iceTempC + ' °C · 目标温度 ' + inp.targetTempC + ' °C',
+      '- 杯体与漏热：杯体 ' + inp.cupG + ' g（Cp=' + inp.cupCp + '），漏热 ' + inp.heatLeakKJ + ' kJ',
+      '- **结论**：' + c.verdictTitle,
+      '- **终温与相态**：' + fmt(c.finalTempC, 2) + ' °C（' + c.phaseLabel + '）',
+      '- **化冰与稀释**：化冰 ' + fmt(c.meltedG, 1) + ' g / 剩冰 ' + fmt(c.remainingIceG, 1) + ' g，原液浓度保留 ' + fmt(c.origConcPct, 1) + '%',
+      '- **达标需冰量**：' + (c.target.alreadyBelow ? '0 g' : fmt(c.target.reqIceG, 1) + ' g'),
+      '- **同质量不锈钢冰粒对照**：终温 ' + fmt(c.steelCompare.sameMassFinalTempC, 2) + ' °C' + (c.steelCompare.equivMassG ? ('，达到同终温需 ' + fmt(c.steelCompare.equivMassG, 1) + ' g 钢块') : ''),
+      '',
+      '## 不同加冰量对照',
+      '| 冰量 | 平衡终温 | 化冰 / 剩冰 | 原液浓度 | 达标 |',
+      '|---|---|---|---|---|'
+    ];
+    lastResult.iceScan.forEach(function (r) {
+      md.push('| ' + r.iceG + ' g | ' + fmt(r.finalTempC, 1) + ' °C | ' + fmt(r.meltedG, 0) + ' / ' + fmt(r.remainingIceG, 0) + ' g | ' + fmt(r.origConcPct, 1) + '% | ' + (r.reachedTarget ? '达标' : '偏热') + ' |');
+    });
+    triggerDownload(new Blob([md.join('\n')], { type: 'text/markdown;charset=utf-8' }), 'ice-melt-report.md');
+    setStatus('已导出 Markdown 报告。');
+  }
+
+  function exportJson() {
+    if (!lastResult || !lastResult.ok) return;
+    var c = lastResult.current;
+    var payload = {
+      app: 'ice-melt',
+      version: '1.0.0',
+      exportedAt: new Date().toISOString(),
+      input: lastResult.input,
+      summary: {
+        phase: c.phase,
+        finalTempC: Number(c.finalTempC.toFixed(4)),
+        meltedG: Number(c.meltedG.toFixed(2)),
+        remainingIceG: Number(c.remainingIceG.toFixed(2)),
+        origConcPct: Number(c.origConcPct.toFixed(2)),
+        reqIceG: c.target.reqIceG !== null ? Number(c.target.reqIceG.toFixed(2)) : 0
+      }
+    };
+    triggerDownload(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' }), 'ice-melt-backup.json');
+    setStatus('已导出 JSON 备份。');
+  }
+
+  function wrapText(ctx, text, maxW) {
+    var lines = [], cur = '';
+    for (var i = 0; i < text.length; i++) {
+      var t = cur + text[i];
+      if (ctx.measureText(t).width > maxW && cur.length > 0) { lines.push(cur); cur = text[i]; } else { cur = t; }
+    }
+    if (cur) lines.push(cur);
+    return lines;
+  }
+
+  function exportPng() {
+    if (!lastResult || !lastResult.ok) return;
+    var inp = lastResult.input;
+    var c = lastResult.current;
+    var W = 1080, H = 1350;
+    var canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    var ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#f1f5f9';
+    ctx.fillRect(0, 0, W, H);
+
+    // Header
+    ctx.fillStyle = '#132230';
+    ctx.fillRect(0, 0, W, 224);
+    ctx.fillStyle = '#7bc4e8';
+    ctx.font = 'bold 24px -apple-system, "PingFang SC", sans-serif';
+    ctx.fillText('固液相变降温与化冰稀释体检卡', 64, 72);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 54px -apple-system, "PingFang SC", sans-serif';
+    ctx.fillText('冰化了还不够凉', 64, 144);
+    ctx.fillStyle = '#b4c8d8';
+    ctx.font = '23px monospace';
+    ctx.fillText(inp.liquidG + 'g (' + inp.liquidTempC + '°C)  +  ' + inp.iceG + 'g 冰 (' + inp.iceTempC + '°C)  |  目标 ' + inp.targetTempC + '°C', 64, 192);
+
+    // Verdict strip
+    var vBg = c.tone === 'danger' ? '#fdecec' : (c.tone === 'warn' ? '#fdf4e1' : '#e5f6f0');
+    var vInk = c.tone === 'danger' ? '#b52a2a' : (c.tone === 'warn' ? '#9b5d09' : '#18725a');
+    ctx.fillStyle = vBg;
+    ctx.fillRect(64, 254, W - 128, 92);
+    ctx.fillStyle = vInk;
+    ctx.font = 'bold 28px -apple-system, "PingFang SC", sans-serif';
+    wrapText(ctx, c.verdictTitle, W - 176).slice(0, 2).forEach(function (ln, idx) {
+      ctx.fillText(ln, 88, 294 + idx * 34);
+    });
+
+    // 4 KPI boxes
+    var kpis = [
+      { l: '热平衡终温', v: fmt(c.finalTempC, 2) + ' °C', s: c.phaseLabel },
+      { l: '原液浓度保留率', v: fmt(c.origConcPct, 1) + '%', s: '化冰 ' + fmt(c.meltedG, 1) + 'g / 剩冰 ' + fmt(c.remainingIceG, 1) + 'g' },
+      { l: '达标目标温需冰量', v: c.target.alreadyBelow ? '0 g' : (fmt(c.target.reqIceG, 1) + ' g'), s: c.target.alreadyBelow ? '初温已达标' : ('达标后原液约 ' + fmt(c.target.reqIceConcPct, 1) + '%') },
+      { l: '熔化潜热吸冷占比', v: fmt(c.energy.latentSharePct, 1) + '%', s: '潜热 ' + fmt(Math.max(0, c.energy.qLatentKJ), 2) + ' kJ' }
+    ];
+    for (var i = 0; i < 4; i++) {
+      var bx = 64 + (i % 2) * 488;
+      var by = 374 + Math.floor(i / 2) * 144;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(bx, by, 464, 124);
+      ctx.strokeStyle = '#d4dfe9';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(bx, by, 464, 124);
+      ctx.fillStyle = '#546677';
+      ctx.font = '22px -apple-system, "PingFang SC", sans-serif';
+      ctx.fillText(kpis[i].l, bx + 24, by + 36);
+      ctx.fillStyle = '#132230';
+      ctx.font = 'bold 38px monospace';
+      ctx.fillText(kpis[i].v, bx + 24, by + 84);
+      ctx.fillStyle = '#6c7d8e';
+      ctx.font = '19px -apple-system, "PingFang SC", sans-serif';
+      ctx.fillText(kpis[i].s, bx + 24, by + 112);
+    }
+
+    // Steel comparison box
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(64, 676, W - 128, 160);
+    ctx.strokeStyle = '#d4dfe9';
+    ctx.strokeRect(64, 676, W - 128, 160);
+    ctx.fillStyle = '#1b6ca8';
+    ctx.font = 'bold 24px -apple-system, "PingFang SC", sans-serif';
+    ctx.fillText('无稀释不锈钢冰粒对照（c = 0.50 kJ/(kg·K)，无熔化潜热）', 90, 720);
+    ctx.fillStyle = '#132230';
+    ctx.font = '21px -apple-system, "PingFang SC", sans-serif';
+    var stLine = '同样 ' + fmt(inp.iceG, 0) + 'g 钢块终温为 ' + fmt(c.steelCompare.sameMassFinalTempC, 2) + ' °C（仅降 ' + fmt(c.steelCompare.sameMassDropC, 2) + ' °C）；' +
+      (c.steelCompare.equivMassG ? ('要达到真冰的 ' + fmt(c.finalTempC, 1) + ' °C 约需 ' + fmt(c.steelCompare.equivMassG, 0) + ' g 钢块。') : '');
+    wrapText(ctx, stLine, W - 180).slice(0, 2).forEach(function (ln, li) {
+      ctx.fillText(ln, 90, 764 + li * 34);
+    });
+
+    // Ice scan summary box
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(64, 862, W - 128, 336);
+    ctx.strokeStyle = '#d4dfe9';
+    ctx.strokeRect(64, 862, W - 128, 336);
+    ctx.fillStyle = '#132230';
+    ctx.font = 'bold 24px -apple-system, "PingFang SC", sans-serif';
+    ctx.fillText('不同加冰量下的终温与原液浓度对照', 90, 906);
+
+    lastResult.iceScan.forEach(function (r, idx) {
+      var ry = 950 + idx * 40;
+      ctx.fillStyle = '#546677';
+      ctx.font = 'bold 20px monospace';
+      ctx.fillText(r.iceG + ' g 冰', 90, ry);
+      ctx.fillStyle = '#132230';
+      ctx.font = '20px monospace';
+      ctx.fillText('终温 ' + fmt(r.finalTempC, 1) + ' °C', 260, ry);
+      ctx.fillText('化冰 ' + fmt(r.meltedG, 0) + 'g / 剩 ' + fmt(r.remainingIceG, 0) + 'g', 470, ry);
+      ctx.fillStyle = r.reachedTarget ? '#18725a' : '#b52a2a';
+      ctx.textAlign = 'right';
+      ctx.fillText('原液 ' + fmt(r.origConcPct, 1) + '% · ' + (r.reachedTarget ? '达标' : '偏热'), W - 90, ry);
+      ctx.textAlign = 'left';
+    });
+
+    // Footer
+    ctx.fillStyle = '#546677';
+    ctx.font = '19px -apple-system, "PingFang SC", sans-serif';
+    var foot = '声明：默认数值为虚构工程示例；按 1 atm 绝热热平衡与 0°C 冰点近似计算，不含融冰速度曲线。';
+    wrapText(ctx, foot, W - 128).slice(0, 2).forEach(function (ln, li) {
+      ctx.fillText(ln, 64, 1252 + li * 28);
+    });
+
+    canvas.toBlob(function (blob) {
+      if (!blob) return;
+      triggerDownload(blob, 'ice-melt-card.png');
+      setStatus('已导出 1080×1350 结果卡 PNG。');
+    }, 'image/png');
+  }
+
+  // Presets
+  Core.PRESETS.forEach(function (p) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'preset-btn';
+    btn.textContent = p.label;
+    btn.title = p.note;
+    btn.addEventListener('click', function () {
+      lastUndoSnapshot = null;
+      els.undoBar.classList.remove('show');
+      state = Core.cloneInput(p.input);
+      syncInputs();
+      recompute(true);
+      setStatus('已切换示例：' + p.label);
+    });
+    els.presetBar.appendChild(btn);
+  });
+
+  [els.inpLiqG, els.inpLiqT, els.inpLiqCp, els.inpTargetT, els.inpIceG, els.inpIceT, els.inpCupG, els.inpCupCp, els.inpLeak].forEach(function (el) {
+    el.addEventListener('input', function () { recompute(true); });
+    el.addEventListener('change', function () { recompute(true); });
+  });
+
+  els.sugList.addEventListener('click', function (ev) {
+    var btn = ev.target.closest('button[data-sug-idx]');
+    if (!btn || !lastResult || !lastResult.ok) return;
+    var sug = lastResult.suggestions[Number(btn.getAttribute('data-sug-idx'))];
+    if (!sug || !sug.patch) return;
+    lastUndoSnapshot = Core.cloneInput(state);
+    lastUndoLabel = sug.title;
+    Object.keys(sug.patch).forEach(function (k) { state[k] = sug.patch[k]; });
+    syncInputs();
+    recompute(true);
+    els.undoText.textContent = '已采用：' + lastUndoLabel;
+    els.undoBar.classList.add('show');
+    setStatus('已采用改法并重新计算热平衡。');
+  });
+
+  els.btnUndo.addEventListener('click', function () {
+    if (!lastUndoSnapshot) return;
+    state = Core.cloneInput(lastUndoSnapshot);
+    lastUndoSnapshot = null;
+    els.undoBar.classList.remove('show');
+    syncInputs();
+    recompute(true);
+    setStatus('已撤销上次采用，恢复修改前参数。');
+  });
+
+  els.scanBody.addEventListener('click', function (ev) {
+    var tr = ev.target.closest('tr[data-ice]');
+    if (!tr) return;
+    var g = Number(tr.getAttribute('data-ice'));
+    if (!Number.isFinite(g)) return;
+    els.inpIceG.value = String(g);
+    recompute(true);
+    setStatus('已将投入冰量切至 ' + g + ' g。');
+  });
+
+  els.btnReset.addEventListener('click', function () {
+    lastUndoSnapshot = null;
+    els.undoBar.classList.remove('show');
+    state = Core.cloneInput(Core.DEFAULT_INPUT);
+    syncInputs();
+    recompute(true);
+    setStatus('已恢复默认虚构工程示例。');
+  });
+
+  els.btnImportJson.addEventListener('click', function () {
+    els.fileImport.value = '';
+    els.fileImport.click();
+  });
+
+  els.fileImport.addEventListener('change', function () {
+    var f = els.fileImport.files && els.fileImport.files[0];
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var parsed = JSON.parse(String(reader.result || ''));
+        var cand = parsed && parsed.input ? parsed.input : parsed;
+        var chk = Core.validateInput(cand);
+        if (!chk.ok) {
+          setStatus('导入失败：JSON 参数无效（' + chk.errors[0] + '），已保留当前输入。');
+          return;
+        }
+        state = Core.cloneInput(chk.input);
+        lastUndoSnapshot = null;
+        els.undoBar.classList.remove('show');
+        syncInputs();
+        recompute(true);
+        setStatus('已导入 JSON 备份并重新计算。');
+      } catch (e) {
+        setStatus('导入失败：文件不是合法的 JSON 格式，已保留当前输入。');
+      }
+    };
+    reader.readAsText(f, 'utf-8');
+  });
+
+  els.btnCsv.addEventListener('click', exportCsv);
+  els.btnMd.addEventListener('click', exportMd);
+  els.btnJson.addEventListener('click', exportJson);
+  els.btnPng.addEventListener('click', exportPng);
+
+  var restored = loadLocal();
+  syncInputs();
+  recompute(false);
+  setStatus(restored ? '已从本机浏览器恢复上次保存的投冰参数。' : '当前加载默认虚构工程示例（300g 85°C 热饮 + 80g -18°C 冰）。');
+})();
+
+</script>
+</body>
+</html>
